@@ -1,0 +1,55 @@
+name: 날씨 보고 (유성구 대학로)
+
+on:
+  schedule:
+    # KST 06:00 = UTC 21:00 (전일)
+    - cron: '0 21 * * *'
+    # KST 11:01 = UTC 02:01
+    - cron: '1 2 * * *'
+    # KST 16:02 = UTC 07:02
+    - cron: '2 7 * * *'
+  workflow_dispatch:
+
+jobs:
+  weather:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 날씨 조회 (대전 유성구 대학로)
+        id: weather
+        run: |
+          KST=$(TZ='Asia/Seoul' date '+%Y-%m-%d %H:%M KST')
+          WEATHER=$(curl -s "wttr.in/Yuseong,Daejeon?format=3&lang=ko" || echo "날씨 조회 실패")
+          echo "kst=$KST" >> $GITHUB_OUTPUT
+          echo "weather=$WEATHER" >> $GITHUB_OUTPUT
+          echo "### [$KST] $WEATHER"
+
+      - name: 날씨 기록 업데이트
+        run: |
+          KST="${{ steps.weather.outputs.kst }}"
+          WEATHER="${{ steps.weather.outputs.weather }}"
+          ENTRY="| $KST | $WEATHER |"
+
+          if [ ! -f weather-log.md ]; then
+            cat > weather-log.md << 'EOF'
+# 날씨 기록 — 대전 유성구 대학로
+
+| 시각 (KST) | 날씨 |
+|---|---|
+EOF
+          fi
+
+          echo "$ENTRY" >> weather-log.md
+
+      - name: 커밋 및 푸시
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add weather-log.md
+          git commit -m "날씨 기록: ${{ steps.weather.outputs.kst }}" || echo "변경 없음"
+          git push
